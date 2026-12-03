@@ -35,8 +35,8 @@ function formatDate(timestamp) {
   }).format(timestamp);
 }
 
-export default function AccountPage({ user, authError, initialTrackingCode = "" }) {
-  const [mode, setMode] = useState(initialTrackingCode ? "track" : "create");
+export default function AccountPage({ user, authError, initialTrackingCode = "", initialMode = "create" }) {
+  const [mode, setMode] = useState(initialTrackingCode || initialMode === "track" ? "track" : initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -50,11 +50,11 @@ export default function AccountPage({ user, authError, initialTrackingCode = "" 
   const [isTracking, setIsTracking] = useState(false);
 
   useEffect(() => {
+    if (initialMode === "track" || initialTrackingCode) setMode("track");
     if (!initialTrackingCode) return;
-    setMode("track");
     setTrackingInput(initialTrackingCode);
     setTrackingCode(initialTrackingCode);
-  }, [initialTrackingCode]);
+  }, [initialTrackingCode, initialMode]);
 
   useEffect(() => {
     if (!user) {

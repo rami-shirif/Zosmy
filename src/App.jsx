@@ -10,6 +10,8 @@ import {
   Copy,
   Heart,
   House,
+  Instagram,
+  MessageCircle,
   Leaf,
   Minus,
   Pause,
@@ -24,7 +26,7 @@ import {
 } from "lucide-react";
 import { requestOrderNotification } from "./orderNotification";
 import { calculateOrderTotal } from "./orderPricing";
-import { products as defaultProducts } from "./products";
+import { ContentPage, TrustStrip, ZOSMY_CONTACT } from "./contentPages";
 
 const AdminPage = lazy(() => import("./AdminPage"));
 const AccountPage = lazy(() => import("./AccountPage"));
@@ -53,28 +55,8 @@ const reveal = {
   visible: { opacity: 1, y: 0, transition: { duration: 0.65, ease: [0.2, 0.65, 0.3, 0.9] } },
 };
 
-function readSavedCart(catalog = defaultProducts) {
-  let serialized;
-  try {
-    serialized = window.localStorage.getItem(CART_STORAGE_KEY);
-  } catch (error) {
-    console.error("Could not read the saved bag from local storage.", error);
-    return [];
-  }
-  if (serialized === null) return [];
-
-  let savedItems;
-  try {
-    savedItems = JSON.parse(serialized);
-  } catch (error) {
-    console.error("The saved bag contains invalid JSON.", error);
-    return [];
-  }
-
-  if (!Array.isArray(savedItems)) {
-    console.error("The saved bag is not a list of products.");
-    return [];
-  }
+function restoreSavedCart(savedItems, catalog) {
+  if (!Array.isArray(savedItems)) return [];
 
   return savedItems.reduce((restored, item) => {
     if (
@@ -89,7 +71,7 @@ function readSavedCart(catalog = defaultProducts) {
 
     const product = catalog.find((candidate) => candidate.id === item.productId);
     if (!product) {
-      console.warn("Ignoring a saved bag item for an unknown product.", item.productId);
+      console.warn("Ignoring a saved bag item for an unavailable product.", item.productId);
       return restored;
     }
 
@@ -110,9 +92,12 @@ function App() {
   const [couponFeedback, setCouponFeedback] = useState("");
   const [guestReceipt, setGuestReceipt] = useState(null);
   const [trackingCodeForAccount, setTrackingCodeForAccount] = useState(() => new URLSearchParams(window.location.search).get("tracking") || "");
+  const [accountInitialMode, setAccountInitialMode] = useState("create");
   const [copiedTrackingCode, setCopiedTrackingCode] = useState(false);
-  const [products, setProducts] = useState(defaultProducts);
-  const [cart, setCart] = useState(() => readSavedCart(defaultProducts));
+  const [products, setProducts] = useState([]);
+  const [productsLoaded, setProductsLoaded] = useState(false);
+  const [productsError, setProductsError] = useState("");
+  const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [customer, setCustomer] = useState({
@@ -129,12 +114,70 @@ function App() {
   const [activeMobileTab, setActiveMobileTab] = useState("home");
   const [bagNotice, setBagNotice] = useState(null);
   const bagNoticeId = useRef(0);
+  const skipNextCartSave = useRef(false);
   const bagButtonControls = useAnimationControls();
-  const popularProducts = products.filter((product) => product.badge);
-  const featuredProduct = products[0] || defaultProducts[0];
   const selectedProduct = products.find(
     (product) => pathname === `/products/${product.id}`,
   );
+  const popularProducts = products.filter((product) => product.badge);
+  const featuredProduct = products[0];
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe;
+    import("./firebase")
+      .then(({ subscribeToProducts }) => {
+        if (!active) return;
+        unsubscribe = subscribeToProducts(
+          (items) => {
+            if (!active) return;
+            const normalized = items.map((product) => ({
+              ...product,
+              name: product.name || "Unnamed product",
+              image: product.image || product.imagePath || product.imageUrl || "",
+              price: Number(product.price) || 0,
+              category: product.category || "Skincare",
+              description: product.description || "",
+              tone: product.tone || "#f2eee9",
+            }));
+            setProducts(normalized);
+            setProductsError("");
+            setProductsLoaded(true);
+          },
+          (error) => {
+            console.error("Could not load products from Firebase.", error);
+            if (active) {
+              setProductsError(error.message || "Could not load products.");
+              setProductsLoaded(true);
+            }
+          },
+        );
+      })
+      .catch((error) => {
+        console.error("Could not initialize the product catalogue.", error);
+        if (active) {
+          setProductsError(error.message || "Could not connect to the product catalogue.");
+          setProductsLoaded(true);
+        }
+      });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!productsLoaded) return;
+    let savedItems = [];
+    try {
+      const serialized = window.localStorage.getItem(CART_STORAGE_KEY);
+      savedItems = serialized ? JSON.parse(serialized) : [];
+    } catch (error) {
+      console.error("Could not restore the saved bag.", error);
+    }
+    setCart(restoreSavedCart(savedItems, products));
+    skipNextCartSave.current = true;
+  }, [productsLoaded]);
 
   useEffect(() => {
     let active = true;
@@ -146,34 +189,6 @@ function App() {
       .catch((error) => {
         console.error("Could not initialize customer account state.", error);
         if (active) setAuthError(error.message || "Could not connect to customer accounts.");
-      });
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
-  }, []);
-
-  // Keep the public storefront in sync with the Firebase product catalog.
-  // If Firebase is not configured or temporarily unavailable, retain bundled products.
-  useEffect(() => {
-    let active = true;
-    let unsubscribe;
-    import("./firebase")
-      .then(({ subscribeToProducts }) => {
-        if (!active) return;
-        unsubscribe = subscribeToProducts((remoteProducts) => {
-          if (!active || !remoteProducts.length) return;
-          setProducts(remoteProducts);
-          setCart((currentCart) => currentCart.map((item) => {
-            const latest = remoteProducts.find((product) => product.id === item.product.id);
-            return latest ? { ...item, product: latest } : item;
-          }).filter((item) => remoteProducts.some((product) => product.id === item.product.id)));
-        }, (error) => {
-          console.error("Could not load the live product catalog; using bundled products.", error);
-        });
-      })
-      .catch((error) => {
-        console.error("Could not initialize the live product catalog; using bundled products.", error);
       });
     return () => {
       active = false;
@@ -197,8 +212,8 @@ function App() {
     document.title = pathname === "/admin"
       ? "Orders — Zosmy Admin"
       : selectedProduct
-      ? `${selectedProduct.name} — Zosmy`
-      : "Zosmy — A little closer to your glow";
+        ? `${selectedProduct.name} — Zosmy`
+        : ({ "/faq": "FAQ — Zosmy", "/shipping-returns": "Shipping & Returns — Zosmy", "/our-story": "Our Story — Zosmy", "/contact": "Contact — Zosmy", "/privacy": "Privacy — Zosmy", "/terms": "Terms — Zosmy" }[pathname] || "Zosmy — A little closer to your glow");
   }, [pathname, selectedProduct]);
 
   useLayoutEffect(() => {
@@ -206,6 +221,11 @@ function App() {
   }, [pathname]);
 
   useEffect(() => {
+    if (!productsLoaded) return;
+    if (skipNextCartSave.current) {
+      skipNextCartSave.current = false;
+      return;
+    }
     const savedItems = cart.map(({ product, quantity }) => ({
       productId: product.id,
       quantity,
@@ -373,7 +393,7 @@ function App() {
         <button
           className="account-button"
           type="button"
-          onClick={() => navigate("/account")}
+          onClick={() => { setAccountInitialMode("create"); navigate("/account"); }}
           aria-label={currentUser ? "Open your account and orders" : "Sign in or create an account"}
         >
           <UserRound size={18} strokeWidth={1.7} />
@@ -390,6 +410,7 @@ function App() {
           <span className="bag-count"><NumberFlow value={cartCount} /></span>
         </motion.button>
       </header>
+      {!selectedProduct && pathname !== "/account" && <TrustStrip />}
 
       <AnimatePresence>
         {bagNotice && (
@@ -415,12 +436,15 @@ function App() {
       </AnimatePresence>
 
       <motion.main id="top" key={pathname} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.38, ease: "easeOut" }}>
-        {pathname === "/account" ? (
+        {["/faq", "/shipping-returns", "/our-story", "/contact", "/privacy", "/terms"].includes(pathname) ? (
+          <ContentPage path={pathname} navigate={navigate} onTrack={() => { setAccountInitialMode("track"); navigate("/account"); }} />
+        ) : pathname === "/account" ? (
           <Suspense fallback={<section className="account-page section-pad">Loading account…</section>}>
             <AccountPage
               user={currentUser}
               authError={authError}
               initialTrackingCode={trackingCodeForAccount}
+              initialMode={accountInitialMode}
             />
           </Suspense>
         ) : selectedProduct ? (
@@ -442,374 +466,386 @@ function App() {
           />
         ) : (
           <>
-        <motion.section className="hero" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }}>
-          <div className="hero-copy">
-            <motion.div
-              className="eyebrow"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-            >
-              <span className="eyebrow-line" /> SKINCARE, SLOWED DOWN
-            </motion.div>
-            <motion.h1
-              initial={{ opacity: 0, y: 22 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.75, delay: 0.08 }}
-            >
-              A little closer
-              <br />
-              to your <em>glow.</em>
-            </motion.h1>
-            <motion.p
-              className="hero-description"
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.65, delay: 0.2 }}
-            >
-              Thoughtful formulas for the skin you’re in.
-              <br className="desktop-break" /> Made to feel good, every single day.
-            </motion.p>
-            <motion.a
-              className="button button-dark"
-              href="#shop"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.3 }}
-            >
-              FIND YOUR RITUAL <ArrowRight size={15} />
-            </motion.a>
-            <div className="hero-note">
-              <span className="note-stars">★★★★★</span>
-              <span>Loved by 12,000+ happy skin days</span>
-            </div>
-          </div>
-          <motion.div
-            className="hero-image-wrap"
-            style={{ backgroundColor: featuredProduct.tone }}
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 1, ease: "easeOut" }}
-          >
-            <a
-              className="hero-image-link"
-              href={`/products/${featuredProduct.id}`}
-              aria-label={`View ${featuredProduct.name}`}
-              onClick={(event) => { event.preventDefault(); navigate(`/products/${featuredProduct.id}`); }}
-            >
-              <img className="hero-image" src={featuredProduct.image} alt={featuredProduct.name} />
-            </a>
-            <span className="hero-product-tag">{featuredProduct.badge || "DAILY ESSENTIAL"}</span>
-            <div className="hero-product-caption">
-              <div className="hero-product-copy">
-                <span>THE EVERYDAY FAVORITE</span>
-                <strong>{featuredProduct.name}</strong>
-                <small>{featuredProduct.description}</small>
-              </div>
-              <div className="hero-product-action">
-                <span>{formatDirhams(featuredProduct.price)}</span>
-                <button
-                  type="button"
-                  aria-label={`Add ${featuredProduct.name} to bag`}
-                  onClick={() => addToBag(featuredProduct)}
-                ><Plus size={18} /></button>
-              </div>
-            </div>
-          </motion.div>
-          <a className="scroll-cue" href="#shop" aria-label="Scroll to shop">
-            <ArrowDown size={16} />
-          </a>
-        </motion.section>
-
-        <motion.section className="value-strip" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }} aria-label="Our values">
-          <span><Leaf size={17} /> KIND TO YOUR SKIN</span>
-          <span className="strip-divider" />
-          <span>GOOD-FOR-YOU INGREDIENTS</span>
-          <span className="strip-divider" />
-          <span>MADE WITH INTENTION</span>
-          <span className="strip-divider" />
-          <span>NEVER THE EXTRA STUFF</span>
-        </motion.section>
-
-        <motion.section className="shop-section section-pad" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }} id="shop">
-          <motion.div
-            className="section-heading"
-            variants={reveal}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.3 }}
-          >
-            <div>
-              <div className="eyebrow"><span className="eyebrow-line" /> THE GOOD SKIN EDIT</div>
-              <h2>Small rituals.<br /><em>Big feel-good.</em></h2>
-            </div>
-            <p>
-              Your skin, but on a really good day.
-              <br />Meet the essentials you’ll reach for again.
-            </p>
-          </motion.div>
-          <PopularProducts
-            products={popularProducts}
-            onAdd={addToBag}
-            onOpen={(product) => navigate(`/products/${product.id}`)}
-          />
-          <div className="shop-toolbar">
-            <div className="filter-list" aria-label="Filter products">
-              {categories.map((item) => (
-                <button
-                  key={item}
-                  className={category === item ? "filter-chip active" : "filter-chip"}
-                  onClick={() => setCategory(item)}
-                  aria-pressed={category === item}
+            <motion.section className="hero" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }}>
+              <div className="hero-copy">
+                <motion.div
+                  className="eyebrow"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.6 }}
                 >
-                  <span>{item}</span>
-                  <span className="filter-chip-count">
-                    {item === "All" ? products.length : products.filter((product) => product.category === item).length}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <span className="product-count">{visibleProducts.length} GOOD THINGS</span>
-          </div>
-          <motion.div layout className="product-grid">
-            <AnimatePresence mode="popLayout">
-              {visibleProducts.map((product, index) => (
-                <motion.article
-                  className="product-card"
-                  key={product.id}
-                  layout
+                  <span className="eyebrow-line" /> SKINCARE, SLOWED DOWN
+                </motion.div>
+                <motion.h1
+                  initial={{ opacity: 0, y: 22 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.75, delay: 0.08 }}
+                >
+                  A little closer
+                  <br />
+                  to your <em>glow.</em>
+                </motion.h1>
+                <motion.p
+                  className="hero-description"
                   initial={{ opacity: 0, y: 18 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.96 }}
-                  transition={{ duration: 0.35, delay: index * 0.045 }}
+                  transition={{ duration: 0.65, delay: 0.2 }}
                 >
-                  <div className="product-image" style={{ backgroundColor: product.tone }}>
-                    <a
-                      className="product-image-link"
-                      href={`/products/${product.id}`}
-                      aria-label={`View ${product.name}`}
-                      onClick={(event) => { event.preventDefault(); navigate(`/products/${product.id}`); }}
-                    >
-                      <img src={product.image} alt={product.name} loading="lazy" />
-                    </a>
-                    {product.badge && <span className="product-badge">{product.badge}</span>}
-                    <button
-                      className="favorite-button"
-                      aria-label={`Add ${product.name} to favorites`}
-                      onClick={(event) => {
-                        event.currentTarget.classList.toggle("favorited");
-                      }}
-                    >
-                      <Heart size={17} />
-                    </button>
-                    <button
-                      className="quick-add"
-                      onClick={() => addToBag(product)}
-                    >
-                      ADD TO BAG <Plus size={14} />
-                    </button>
-                  </div>
-                  <div className="product-info">
-                    <div className="product-name-row">
-                      <h3><a href={`/products/${product.id}`} onClick={(event) => { event.preventDefault(); navigate(`/products/${product.id}`); }}>{product.name}</a></h3>
-                      <span className="product-price">{formatDirhams(product.price)}</span>
-                    </div>
-                    <p className="product-description">{product.description}</p>
-                    <a className="product-details-link" href={`/products/${product.id}`} onClick={(event) => { event.preventDefault(); navigate(`/products/${product.id}`); }}>VIEW PRODUCT <ArrowRight size={13} /></a>
-                  </div>
-                </motion.article>
-              ))}
-            </AnimatePresence>
-          </motion.div>
-        </motion.section>
-
-        <motion.section
-          className="concern-section section-pad"
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.16 }}
-          variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.1 } } }}
-          id="concerns"
-        >
-          <motion.div className="concern-heading" variants={reveal}>
-            <div className="eyebrow"><span className="eyebrow-line" /> START WITH WHAT YOUR SKIN NEEDS</div>
-            <h2>Your skin has a story.<br /><em>Find your starting point.</em></h2>
-            <p>Explore simple everyday care, one little ritual at a time.</p>
-          </motion.div>
-          <div className="concern-grid">
-            {[
-              { title: "A little more hydration", detail: "For skin that feels thirsty or tight.", image: products[0].image, category: "Skincare", tag: "HYDRATION" },
-              { title: "A softer daily ritual", detail: "Comforting care for your everyday routine.", image: products[1].image, category: "Skincare", tag: "DAILY CARE" },
-              { title: "Care from head to toe", detail: "A moment of nourishment beyond your face.", image: products[3].image, category: "Body care", tag: "BODY CARE" },
-            ].map((item) => (
-              <motion.article className="concern-card" key={item.tag} variants={reveal} whileHover={{ y: -7 }} transition={{ duration: 0.25 }}>
-                <div className="concern-image"><img src={item.image} alt="" loading="lazy" /></div>
-                <div className="concern-card-copy">
-                  <span>{item.tag}</span>
-                  <h3>{item.title}</h3>
-                  <p>{item.detail}</p>
-                  <button type="button" onClick={() => { setCategory(item.category); document.querySelector("#shop")?.scrollIntoView({ behavior: "smooth" }); }}>
-                    EXPLORE PRODUCTS <ArrowRight size={14} />
-                  </button>
+                  Thoughtful formulas for the skin you’re in.
+                  <br className="desktop-break" /> Made to feel good, every single day.
+                </motion.p>
+                <motion.a
+                  className="button button-dark"
+                  href="#shop"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.6, delay: 0.3 }}
+                >
+                  FIND YOUR RITUAL <ArrowRight size={15} />
+                </motion.a>
+                <div className="hero-note">
+                  <span className="note-stars">★★★★★</span>
+                  <span>Loved by 12,000+ happy skin days</span>
                 </div>
-              </motion.article>
-            ))}
-          </div>
-        </motion.section>
+              </div>
+              {featuredProduct && <motion.div
+                className="hero-image-wrap"
+                style={{ backgroundColor: featuredProduct.tone }}
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 1, ease: "easeOut" }}
+              >
+                <a
+                  className="hero-image-link"
+                  href={`/products/${featuredProduct.id}`}
+                  aria-label={`View ${featuredProduct.name}`}
+                  onClick={(event) => { event.preventDefault(); navigate(`/products/${featuredProduct.id}`); }}
+                >
+                  <img className="hero-image" src={featuredProduct.image} alt={featuredProduct.name} />
+                </a>
+                <span className="hero-product-tag">{featuredProduct.badge || "DAILY ESSENTIAL"}</span>
+                <div className="hero-product-caption">
+                  <div className="hero-product-copy">
+                    <span>THE EVERYDAY FAVORITE</span>
+                    <strong>{featuredProduct.name}</strong>
+                    <small>{featuredProduct.description}</small>
+                  </div>
+                  <div className="hero-product-action">
+                    <span>{formatDirhams(featuredProduct.price)}</span>
+                    <button
+                      type="button"
+                      aria-label={`Add ${featuredProduct.name} to bag`}
+                      onClick={() => addToBag(featuredProduct)}
+                    ><Plus size={18} /></button>
+                  </div>
+                </div>
+              </motion.div>}
+              <a className="scroll-cue" href="#shop" aria-label="Scroll to shop">
+                <ArrowDown size={16} />
+              </a>
+            </motion.section>
 
-        <motion.section
-          className="ingredient-section"
-          initial={{ opacity: 0, y: 28 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.18 }}
-          transition={{ duration: 0.65, ease: [0.2, 0.65, 0.3, 0.9] }}
-          id="ingredients"
-        >
-          <div className="ingredient-photo"><img src="https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?auto=format&fit=crop&w=1200&q=85" alt="Skincare serum and botanical-inspired ingredients" loading="lazy" /></div>
-          <div className="ingredient-copy">
-            <div className="eyebrow"><span className="eyebrow-line" /> A CLOSER LOOK AT THE GOOD STUFF</div>
-            <h2>Ingredients with<br /><em>a purpose.</em></h2>
-            <p>Get to know a few of the ingredients featured in the Zosmy collection. Simple details, so you can choose with confidence.</p>
-            <div className="ingredient-list">
-              <div><span>01</span><section><strong>Hyaluronic Acid + Vitamin B5</strong><small>Featured in Dew Drops Serum · A hydration-focused pairing.</small></section></div>
-              <div><span>02</span><section><strong>Ceramides + Squalane</strong><small>Featured in Cloud Cream · Made for a comforting skin-care step.</small></section></div>
-              <div><span>03</span><section><strong>Mineral SPF 30</strong><small>Featured in Soft Focus · An everyday sun-care essential.</small></section></div>
-            </div>
-            <a className="text-link" href="#shop">EXPLORE THE COLLECTION <ArrowRight size={15} /></a>
-          </div>
-        </motion.section>
+            <motion.section className="value-strip" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }} aria-label="Our values">
+              <span><Leaf size={17} /> KIND TO YOUR SKIN</span>
+              <span className="strip-divider" />
+              <span>GOOD-FOR-YOU INGREDIENTS</span>
+              <span className="strip-divider" />
+              <span>MADE WITH INTENTION</span>
+              <span className="strip-divider" />
+              <span>NEVER THE EXTRA STUFF</span>
+            </motion.section>
 
-        <RoutineFinder products={products} onAdd={addToBag} onOpen={(product) => navigate(`/products/${product.id}`)} />
+            <motion.section className="shop-section section-pad" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }} id="shop">
+              <motion.div
+                className="section-heading"
+                variants={reveal}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, amount: 0.3 }}
+              >
+                <div>
+                  <div className="eyebrow"><span className="eyebrow-line" /> THE GOOD SKIN EDIT</div>
+                  <h2>Small rituals.<br /><em>Big feel-good.</em></h2>
+                </div>
+                <p>
+                  Your skin, but on a really good day.
+                  <br />Meet the essentials you’ll reach for again.
+                </p>
+              </motion.div>
+              <PopularProducts
+                products={popularProducts}
+                onAdd={addToBag}
+                onOpen={(product) => navigate(`/products/${product.id}`)}
+              />
+              <div className="shop-toolbar">
+                <div className="filter-list" aria-label="Filter products">
+                  {categories.map((item) => (
+                    <button
+                      key={item}
+                      className={category === item ? "filter-chip active" : "filter-chip"}
+                      onClick={() => setCategory(item)}
+                      aria-pressed={category === item}
+                    >
+                      <span>{item}</span>
+                      <span className="filter-chip-count">
+                        {item === "All" ? products.length : products.filter((product) => product.category === item).length}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <span className="product-count">{visibleProducts.length} GOOD THINGS</span>
+              </div>
+              {!productsLoaded && <p className="product-count" role="status">Loading products…</p>}
+              {productsError && <p className="product-count" role="alert">{productsError}</p>}
+              {productsLoaded && !productsError && products.length === 0 && <p className="product-count">No products are available right now.</p>}
+              <motion.div layout className="product-grid">
+                <AnimatePresence mode="popLayout">
+                  {visibleProducts.map((product, index) => (
+                    <motion.article
+                      className="product-card"
+                      key={product.id}
+                      layout
+                      initial={{ opacity: 0, y: 18 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.96 }}
+                      transition={{ duration: 0.35, delay: index * 0.045 }}
+                    >
+                      <div className="product-image" style={{ backgroundColor: product.tone }}>
+                        <a
+                          className="product-image-link"
+                          href={`/products/${product.id}`}
+                          aria-label={`View ${product.name}`}
+                          onClick={(event) => { event.preventDefault(); navigate(`/products/${product.id}`); }}
+                        >
+                          <img src={product.image} alt={product.name} loading="lazy" />
+                        </a>
+                        {product.badge && <span className="product-badge">{product.badge}</span>}
+                        <button
+                          className="favorite-button"
+                          aria-label={`Add ${product.name} to favorites`}
+                          onClick={(event) => {
+                            event.currentTarget.classList.toggle("favorited");
+                          }}
+                        >
+                          <Heart size={17} />
+                        </button>
+                        <button
+                          className="quick-add"
+                          onClick={() => addToBag(product)}
+                        >
+                          ADD TO BAG <Plus size={14} />
+                        </button>
+                      </div>
+                      <div className="product-info">
+                        <div className="product-name-row">
+                          <h3><a href={`/products/${product.id}`} onClick={(event) => { event.preventDefault(); navigate(`/products/${product.id}`); }}>{product.name}</a></h3>
+                          <span className="product-price">{formatDirhams(product.price)}</span>
+                        </div>
+                        <p className="product-description">{product.description}</p>
+                        <a className="product-details-link" href={`/products/${product.id}`} onClick={(event) => { event.preventDefault(); navigate(`/products/${product.id}`); }}>VIEW PRODUCT <ArrowRight size={13} /></a>
+                      </div>
+                    </motion.article>
+                  ))}
+                </AnimatePresence>
+              </motion.div>
+            </motion.section>
 
-        <motion.section
-          className="review-section section-pad"
-          id="reviews"
-          variants={reveal}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.25 }}
-        >
-          <div className="review-intro">
-            <div className="eyebrow"><span className="eyebrow-line" /> A NOTE FROM THE COMMUNITY</div>
-            <h2>A little love,<br /><em>straight from you.</em></h2>
-            <p>
-              A little note from someone who made time for their skin.
-            </p>
-          </div>
-          <TestimonialSlider />
-        </motion.section>
+            <motion.section
+              className="concern-section section-pad"
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true, amount: 0.16 }}
+              variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.1 } } }}
+              id="concerns"
+            >
+              <motion.div className="concern-heading" variants={reveal}>
+                <div className="eyebrow"><span className="eyebrow-line" /> START WITH WHAT YOUR SKIN NEEDS</div>
+                <h2>Your skin has a story.<br /><em>Find your starting point.</em></h2>
+                <p>Explore simple everyday care, one little ritual at a time.</p>
+              </motion.div>
+              <div className="concern-grid">
+                {[
+                  { title: "A little more hydration", detail: "For skin that feels thirsty or tight.", product: products.find((product) => product.category === "Skincare") || products[0], category: "Skincare", tag: "HYDRATION" },
+                  { title: "A softer daily ritual", detail: "Comforting care for your everyday routine.", product: products.find((product) => product.category === "Skincare" && product.id !== products[0]?.id) || products[1] || products[0], category: "Skincare", tag: "DAILY CARE" },
+                  { title: "Care from head to toe", detail: "A moment of nourishment beyond your face.", product: products.find((product) => product.category === "Body care") || products[2] || products[0], category: "Body care", tag: "BODY CARE" },
+                ].filter((item) => item.product).map((item) => (
+                  <motion.article className="concern-card" key={item.tag} variants={reveal} whileHover={{ y: -7 }} transition={{ duration: 0.25 }}>
+                    <div className="concern-image"><img src={item.product.image} alt={item.product.name} loading="lazy" /></div>
+                    <div className="concern-card-copy">
+                      <span>{item.tag}</span>
+                      <h3>{item.title}</h3>
+                      <p>{item.detail}</p>
+                      <button type="button" onClick={() => { setCategory(item.category); document.querySelector("#shop")?.scrollIntoView({ behavior: "smooth" }); }}>
+                        EXPLORE PRODUCTS <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  </motion.article>
+                ))}
+              </div>
+            </motion.section>
 
-        <motion.section className="story-section" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }} id="story">
-          <div className="story-image">
-            <img
-              src="https://images.unsplash.com/photo-1547887538-e3a2f32cb1cc?auto=format&fit=crop&w=1300&q=85"
-              alt="Botanical ingredients and skincare"
-              loading="lazy"
-            />
-            <div className="story-image-label">A SOFTER KIND OF SKINCARE</div>
-          </div>
-          <motion.div
-            className="story-copy"
-            variants={reveal}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.3 }}
-          >
-            <div className="eyebrow"><span className="eyebrow-line" /> A NOTE FROM US</div>
-            <h2>Less pressure.<br /><em>More presence.</em></h2>
-            <p>
-              We believe your skincare shelf should feel like an exhale. So we
-              make uncomplicated, feel-good formulas that give your skin what
-              it needs—and leave a little room for everything else.
-            </p>
-            <a className="text-link" href="#ritual">A LITTLE MORE ABOUT US <ArrowRight size={15} /></a>
-            <div className="story-signoff">With care, <span>the zosmy team</span></div>
-          </motion.div>
-        </motion.section>
+            <motion.section
+              className="ingredient-section"
+              initial={{ opacity: 0, y: 28 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.18 }}
+              transition={{ duration: 0.65, ease: [0.2, 0.65, 0.3, 0.9] }}
+              id="ingredients"
+            >
+              <div className="ingredient-photo"><img src="https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?auto=format&fit=crop&w=1200&q=85" alt="Skincare serum and botanical-inspired ingredients" loading="lazy" /></div>
+              <div className="ingredient-copy">
+                <div className="eyebrow"><span className="eyebrow-line" /> A CLOSER LOOK AT THE GOOD STUFF</div>
+                <h2>Ingredients with<br /><em>a purpose.</em></h2>
+                <p>Get to know a few of the ingredients featured in the Zosmy collection. Simple details, so you can choose with confidence.</p>
+                <div className="ingredient-list">
+                  <div><span>01</span><section><strong>Hyaluronic Acid + Vitamin B5</strong><small>Featured in Dew Drops Serum · A hydration-focused pairing.</small></section></div>
+                  <div><span>02</span><section><strong>Ceramides + Squalane</strong><small>Featured in Cloud Cream · Made for a comforting skin-care step.</small></section></div>
+                  <div><span>03</span><section><strong>Mineral SPF 30</strong><small>Featured in Soft Focus · An everyday sun-care essential.</small></section></div>
+                </div>
+                <a className="text-link" href="#shop">EXPLORE THE COLLECTION <ArrowRight size={15} /></a>
+              </div>
+            </motion.section>
 
-        <motion.section className="ritual-section section-pad" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }} id="ritual">
-          <div className="ritual-heading">
-            <div className="eyebrow"><span className="eyebrow-line" /> YOUR THREE-MINUTE RESET</div>
-            <h2>Make room for <em>you.</em></h2>
-          </div>
-          <div className="ritual-steps">
-            <div className="ritual-step">
-              <span className="step-number">01</span>
-              <span className="step-icon"><Sparkles size={20} /></span>
-              <h3>Cleanse gently</h3>
-              <p>Wash away the day. Keep the good stuff.</p>
-            </div>
-            <div className="ritual-step">
-              <span className="step-number">02</span>
-              <span className="step-icon"><DropletIcon /></span>
-              <h3>Give skin a drink</h3>
-              <p>A few drops of hydration go a long way.</p>
-            </div>
-            <div className="ritual-step">
-              <span className="step-number">03</span>
-              <span className="step-icon"><Heart size={20} /></span>
-              <h3>Seal in the soft</h3>
-              <p>Take a breath. This part is just for you.</p>
-            </div>
-          </div>
-        </motion.section>
+            <RoutineFinder products={products} onAdd={addToBag} onOpen={(product) => navigate(`/products/${product.id}`)} />
 
-        <motion.section className="newsletter" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }}>
-          <div className="newsletter-sparkle"><Sparkles size={25} /></div>
-          <p>NOTES FROM THE SOFTER SIDE</p>
-          <h2>A little love in your inbox.</h2>
-          <span>Good skin notes, small joys, and 10% off your first order.</span>
-          <form
-            className="newsletter-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = event.currentTarget;
-              form.reset();
-              setNewsletterStatus("You’re on the list. Keep an eye on your inbox.");
-            }}
-          >
-            <label className="visually-hidden" htmlFor="newsletter-email">Email address</label>
-            <input id="newsletter-email" type="email" placeholder="Your email address" required />
-            <button type="submit" aria-label="Subscribe"><ArrowRight size={18} /></button>
-          </form>
-          {newsletterStatus && <span className="newsletter-success">{newsletterStatus}</span>}
-        </motion.section>
+            <motion.section
+              className="review-section section-pad"
+              id="reviews"
+              variants={reveal}
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true, amount: 0.25 }}
+            >
+              <div className="review-intro">
+                <div className="eyebrow"><span className="eyebrow-line" /> A NOTE FROM THE COMMUNITY</div>
+                <h2>A little love,<br /><em>straight from you.</em></h2>
+                <p>
+                  A little note from someone who made time for their skin.
+                </p>
+              </div>
+              <TestimonialSlider />
+            </motion.section>
+
+            <motion.section className="story-section" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }} id="story">
+              <div className="story-image">
+                <img
+                  src="https://images.unsplash.com/photo-1547887538-e3a2f32cb1cc?auto=format&fit=crop&w=1300&q=85"
+                  alt="Botanical ingredients and skincare"
+                  loading="lazy"
+                />
+                <div className="story-image-label">A SOFTER KIND OF SKINCARE</div>
+              </div>
+              <motion.div
+                className="story-copy"
+                variants={reveal}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, amount: 0.3 }}
+              >
+                <div className="eyebrow"><span className="eyebrow-line" /> A NOTE FROM US</div>
+                <h2>Less pressure.<br /><em>More presence.</em></h2>
+                <p>
+                  We believe your skincare shelf should feel like an exhale. So we
+                  make uncomplicated, feel-good formulas that give your skin what
+                  it needs—and leave a little room for everything else.
+                </p>
+                <a className="text-link" href="#ritual">A LITTLE MORE ABOUT US <ArrowRight size={15} /></a>
+                <div className="story-signoff">With care, <span>the zosmy team</span></div>
+              </motion.div>
+            </motion.section>
+
+            <motion.section className="ritual-section section-pad" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }} id="ritual">
+              <div className="ritual-heading">
+                <div className="eyebrow"><span className="eyebrow-line" /> YOUR THREE-MINUTE RESET</div>
+                <h2>Make room for <em>you.</em></h2>
+              </div>
+              <div className="ritual-steps">
+                <div className="ritual-step">
+                  <span className="step-number">01</span>
+                  <span className="step-icon"><Sparkles size={20} /></span>
+                  <h3>Cleanse gently</h3>
+                  <p>Wash away the day. Keep the good stuff.</p>
+                </div>
+                <div className="ritual-step">
+                  <span className="step-number">02</span>
+                  <span className="step-icon"><DropletIcon /></span>
+                  <h3>Give skin a drink</h3>
+                  <p>A few drops of hydration go a long way.</p>
+                </div>
+                <div className="ritual-step">
+                  <span className="step-number">03</span>
+                  <span className="step-icon"><Heart size={20} /></span>
+                  <h3>Seal in the soft</h3>
+                  <p>Take a breath. This part is just for you.</p>
+                </div>
+              </div>
+            </motion.section>
+
+            <motion.section className="newsletter" initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, ease: "easeOut" }}>
+              <div className="newsletter-sparkle"><Sparkles size={25} /></div>
+              <p>NOTES FROM THE SOFTER SIDE</p>
+              <h2>A little love in your inbox.</h2>
+              <span>Good skin notes, small joys, and 10% off your first order.</span>
+              <form
+                className="newsletter-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = event.currentTarget;
+                  form.reset();
+                  setNewsletterStatus("You’re on the list. Keep an eye on your inbox.");
+                }}
+              >
+                <label className="visually-hidden" htmlFor="newsletter-email">Email address</label>
+                <input id="newsletter-email" type="email" placeholder="Your email address" required />
+                <button type="submit" aria-label="Subscribe"><ArrowRight size={18} /></button>
+              </form>
+              {newsletterStatus && <span className="newsletter-success">{newsletterStatus}</span>}
+            </motion.section>
           </>
         )}
       </motion.main>
 
       {!selectedProduct && pathname !== "/account" && (
-      <footer className="footer">
-        <div className="footer-top">
-          <div className="footer-brand">
-            <a href="/" className="wordmark" onClick={(event) => { event.preventDefault(); navigate("/"); }}>zosmy<span>®</span></a>
-            <p>A little closer to your glow.<br />A lot closer to yourself.</p>
+        <footer className="footer">
+          <div className="footer-top">
+            <div className="footer-brand">
+              <a href="/" className="wordmark" onClick={(event) => { event.preventDefault(); navigate("/"); }}>zosmy<span>®</span></a>
+              <p>A little closer to your glow.<br />A lot closer to yourself.</p>
+            </div>
+            <div className="footer-column">
+              <h3>THE GOOD STUFF</h3>
+              <a href="#shop">Shop all</a>
+              <a href="#shop">Skincare</a>
+              <a href="#shop">Body care</a>
+              <a href="#ritual">Build your ritual</a>
+            </div>
+            <div className="footer-column">
+              <h3>HERE FOR YOU</h3>
+              <a href="/contact" onClick={(event) => { event.preventDefault(); navigate("/contact"); }}>Get in touch</a>
+              <a href="/our-story" onClick={(event) => { event.preventDefault(); navigate("/our-story"); }}>Our story</a>
+              <a href="/shipping-returns" onClick={(event) => { event.preventDefault(); navigate("/shipping-returns"); }}>Shipping & returns</a>
+              <a href="/faq" onClick={(event) => { event.preventDefault(); navigate("/faq"); }}>FAQs</a>
+            </div>
+            <div className="footer-note">
+              <span>FIND US AROUND</span>
+              <div className="footer-socials">
+                <a href={ZOSMY_CONTACT.instagram || "https://www.instagram.com/"} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /> Instagram</a>
+                <a href={ZOSMY_CONTACT.whatsappNumber ? `https://wa.me/${ZOSMY_CONTACT.whatsappNumber}` : "https://wa.me/"} target="_blank" rel="noreferrer" aria-label="WhatsApp"><MessageCircle size={17} /> WhatsApp</a>
+              </div>
+              <span>TAKE WHAT YOU NEED</span>
+              <p>A moment. A deep breath.<br />A little kindness to yourself.</p>
+              <span className="footer-flower">✳</span>
+            </div>
           </div>
-          <div className="footer-column">
-            <h3>THE GOOD STUFF</h3>
-            <a href="#shop">Shop all</a>
-            <a href="#shop">Skincare</a>
-            <a href="#shop">Body care</a>
-            <a href="#ritual">Build your ritual</a>
+          <div className="footer-bottom">
+            <span>© {new Date().getFullYear()} ZOSMY. MADE WITH A LITTLE MORE CARE.</span>
+            <div>
+              <a href="/privacy" onClick={(event) => { event.preventDefault(); navigate("/privacy"); }}>PRIVACY</a>
+              <a href="/terms" onClick={(event) => { event.preventDefault(); navigate("/terms"); }}>TERMS</a>
+              <span>MADE FOR YOUR SKIN, NOT THE ALGORITHM.</span>
+            </div>
           </div>
-          <div className="footer-column">
-            <h3>HERE FOR YOU</h3>
-            <a href="mailto:hello@zosmy.com">Get in touch</a>
-            <a href="#story">Our story</a>
-            <a href="#story">Shipping & returns</a>
-            <a href="#story">FAQs</a>
-          </div>
-          <div className="footer-note">
-            <span>TAKE WHAT YOU NEED</span>
-            <p>A moment. A deep breath.<br />A little kindness to yourself.</p>
-            <span className="footer-flower">✳</span>
-          </div>
-        </div>
-        <div className="footer-bottom">
-          <span>© 2025 ZOSMY. MADE WITH A LITTLE MORE CARE.</span>
-          <div><a href="#story">PRIVACY</a><a href="#story">TERMS</a><span>MADE FOR YOUR SKIN, NOT THE ALGORITHM.</span></div>
-        </div>
-      </footer>
+        </footer>
       )}
 
       <AnimatePresence>
@@ -1234,6 +1270,12 @@ function RoutineFinder({ products, onAdd, onOpen }) {
   const recommendedProducts = recommendations[goal]
     .map((id) => products.find((product) => product.id === id))
     .filter(Boolean);
+  const fallbackRecommendations = goal === "body"
+    ? products.filter((product) => /body|lip/i.test(`${product.category} ${product.name}`)).slice(0, 2)
+    : products.filter((product) => product.category === "Skincare").slice(0, 2);
+  const displayedRecommendations = recommendedProducts.length
+    ? recommendedProducts
+    : fallbackRecommendations;
 
   return (
     <motion.section
@@ -1263,7 +1305,7 @@ function RoutineFinder({ products, onAdd, onOpen }) {
       <motion.div className="routine-results" layout>
         <AnimatePresence mode="wait">
           <motion.div className="routine-result-grid" key={goal} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
-            {recommendedProducts.map((product) => (
+            {displayedRecommendations.map((product) => (
               <article className="routine-product" key={product.id}>
                 <button type="button" className="routine-product-image" onClick={() => onOpen(product)} aria-label={`View ${product.name}`}><img src={product.image} alt={product.name} loading="lazy" /></button>
                 <div><strong>{product.name}</strong><span>{formatDirhams(product.price)}</span></div>
