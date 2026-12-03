@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Check, Clock3, LogOut, Package, Search, Truck } from "lucide-react";
+import { motion } from "framer-motion";
 import {
   createCustomerAccount,
   signInCustomer,
@@ -35,13 +36,23 @@ function formatDate(timestamp) {
   }).format(timestamp);
 }
 
+function emptyFieldAnimation(value) {
+  return value.trim()
+    ? { backgroundColor: "#fbfaf7", borderColor: "#dccacd" }
+    : { backgroundColor: "#f4e9e9", borderColor: "#bd95a2" };
+}
+
+const fieldAnimationTransition = { duration: 0.25, ease: "easeOut" };
+
 export default function AccountPage({ user, authError, initialTrackingCode = "", initialMode = "create" }) {
   const [mode, setMode] = useState(initialTrackingCode || initialMode === "track" ? "track" : initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [trackingInput, setTrackingInput] = useState(initialTrackingCode);
@@ -100,8 +111,17 @@ export default function AccountPage({ user, authError, initialTrackingCode = "",
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
-    if (mode === "create" && password !== confirmation) {
-      setError("Your passwords do not match.");
+    const nextFieldErrors = {};
+    const emailInput = event.currentTarget.querySelector('input[type="email"]');
+    if (!email.trim()) nextFieldErrors.email = "Please enter your email address.";
+    else if (emailInput && !emailInput.validity.valid) nextFieldErrors.email = "Please enter a valid email address.";
+    if (!password) nextFieldErrors.password = "Please enter your password.";
+    else if (password.length < 6) nextFieldErrors.password = "Use at least 6 characters.";
+    if (mode === "create" && !confirmation) nextFieldErrors.confirmation = "Please confirm your password.";
+    else if (mode === "create" && password !== confirmation) nextFieldErrors.confirmation = "Your passwords do not match.";
+    if (mode === "create" && !acceptedPrivacy) nextFieldErrors.privacy = "Please accept the Privacy Policy to create an account.";
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length > 0) {
       return;
     }
 
@@ -133,12 +153,23 @@ export default function AccountPage({ user, authError, initialTrackingCode = "",
     event.preventDefault();
     const normalizedCode = trackingInput.replace(/\s/g, "").toUpperCase();
     if (!/^[2-9A-HJ-NP-Z]{20}$/.test(normalizedCode)) {
-      setError("Enter the 20-character tracking number from your order confirmation.");
+      setFieldErrors({ tracking: "Enter the 20-character tracking number from your order confirmation." });
+      setError("");
       setTrackingCode("");
       return;
     }
+    setFieldErrors({});
     setError("");
     setTrackingCode(normalizedCode);
+  }
+
+  function clearFieldError(field, isValid) {
+    if (!isValid || !fieldErrors[field]) return;
+    setFieldErrors((current) => {
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
   }
 
   const trackedStatus = trackedOrder?.status || "new";
@@ -247,26 +278,35 @@ export default function AccountPage({ user, authError, initialTrackingCode = "",
       ) : mode === "track" ? (
         <div className="guest-tracking">
           <div className="account-mode" role="group" aria-label="Account access mode">
-            <button type="button" onClick={() => { setMode("create"); setError(""); }}>Create account</button>
-            <button type="button" onClick={() => { setMode("signin"); setError(""); }}>Sign in</button>
+            <button type="button" onClick={() => { setMode("create"); setError(""); setFieldErrors({}); }}>Create account</button>
+            <button type="button" onClick={() => { setMode("signin"); setError(""); setFieldErrors({}); }}>Sign in</button>
             <button type="button" className="active" aria-pressed="true">Track order</button>
           </div>
-          <form className="guest-tracking-form" onSubmit={handleTrackOrder}>
+          <form className="guest-tracking-form" noValidate onSubmit={handleTrackOrder}>
             <label htmlFor="order-tracking-code">TRACKING NUMBER</label>
             <div className="guest-tracking-input-row">
-              <input
+              <motion.input
                 id="order-tracking-code"
                 value={trackingInput}
-                onChange={(event) => setTrackingInput(event.target.value)}
+                onChange={(event) => {
+                  setTrackingInput(event.target.value);
+                  clearFieldError("tracking");
+                }}
                 autoComplete="off"
                 spellCheck="false"
                 maxLength={20}
                 required
+                aria-invalid={Boolean(fieldErrors.tracking)}
+                aria-describedby={fieldErrors.tracking ? "tracking-field-error" : undefined}
+                initial={false}
+                animate={emptyFieldAnimation(trackingInput)}
+                transition={fieldAnimationTransition}
               />
               <button className="button button-dark" type="submit" disabled={isTracking} aria-label="Track order">
                 <Search size={16} />
               </button>
             </div>
+            {fieldErrors.tracking && <span className="account-field-error" id="tracking-field-error" role="alert">{fieldErrors.tracking}</span>}
           </form>
           {error && <p className="account-error" role="alert">{error}</p>}
           {isTracking && <p className="account-empty" role="status">Looking up your order…</p>}
@@ -339,59 +379,105 @@ export default function AccountPage({ user, authError, initialTrackingCode = "",
           )}
         </div>
       ) : (
-        <form className="account-form" onSubmit={handleSubmit}>
+        <form className="account-form" noValidate onSubmit={handleSubmit}>
           <div className="account-mode" role="group" aria-label="Account access mode">
             <button
               type="button"
               className={mode === "create" ? "active" : ""}
               aria-pressed={mode === "create"}
-              onClick={() => { setMode("create"); setError(""); }}
+              onClick={() => { setMode("create"); setError(""); setFieldErrors({}); }}
             >Create account</button>
             <button
               type="button"
               className={mode === "signin" ? "active" : ""}
               aria-pressed={mode === "signin"}
-              onClick={() => { setMode("signin"); setError(""); }}
+              onClick={() => { setMode("signin"); setError(""); setFieldErrors({}); }}
             >Sign in</button>
             <button
               type="button"
-              onClick={() => { setMode("track"); setError(""); }}
+              onClick={() => { setMode("track"); setError(""); setFieldErrors({}); }}
             >Track order</button>
           </div>
           <label>
             EMAIL ADDRESS
-            <input
+            <motion.input
               type="email"
               autoComplete="email"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                clearFieldError("email", event.target.validity.valid);
+              }}
               maxLength={254}
               required
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? "account-email-error" : undefined}
+              initial={false}
+              animate={emptyFieldAnimation(email)}
+              transition={fieldAnimationTransition}
             />
+            {fieldErrors.email && <span className="account-field-error" id="account-email-error" role="alert">{fieldErrors.email}</span>}
           </label>
           <label>
             PASSWORD
-            <input
+            <motion.input
               type="password"
               autoComplete={mode === "create" ? "new-password" : "current-password"}
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                clearFieldError("password", event.target.value.length >= 6);
+              }}
               minLength={6}
               required
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? "account-password-error" : undefined}
+              initial={false}
+              animate={emptyFieldAnimation(password)}
+              transition={fieldAnimationTransition}
             />
+            {fieldErrors.password && <span className="account-field-error" id="account-password-error" role="alert">{fieldErrors.password}</span>}
           </label>
           {mode === "create" && (
-            <label>
-              CONFIRM PASSWORD
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={confirmation}
-                onChange={(event) => setConfirmation(event.target.value)}
-                minLength={6}
-                required
-              />
-            </label>
+            <>
+              <label>
+                CONFIRM PASSWORD
+                <motion.input
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmation}
+                  onChange={(event) => {
+                    setConfirmation(event.target.value);
+                    clearFieldError("confirmation", event.target.value.length > 0 && event.target.value === password);
+                  }}
+                  minLength={6}
+                  required
+                  aria-invalid={Boolean(fieldErrors.confirmation)}
+                  aria-describedby={fieldErrors.confirmation ? "account-confirmation-error" : undefined}
+                  initial={false}
+                  animate={emptyFieldAnimation(confirmation)}
+                  transition={fieldAnimationTransition}
+                />
+                {fieldErrors.confirmation && <span className="account-field-error" id="account-confirmation-error" role="alert">{fieldErrors.confirmation}</span>}
+              </label>
+              <div>
+                <label className="account-consent">
+                  <input
+                    type="checkbox"
+                    checked={acceptedPrivacy}
+                    onChange={(event) => {
+                      setAcceptedPrivacy(event.target.checked);
+                      clearFieldError("privacy", event.target.checked);
+                    }}
+                    required
+                    aria-invalid={Boolean(fieldErrors.privacy)}
+                    aria-describedby={fieldErrors.privacy ? "account-privacy-error" : undefined}
+                  />
+                  <span>I agree to the <a href="/privacy">Privacy Policy</a>.</span>
+                </label>
+                {fieldErrors.privacy && <span className="account-field-error" id="account-privacy-error" role="alert">{fieldErrors.privacy}</span>}
+              </div>
+            </>
           )}
           {error && <p className="account-error" role="alert">{error}</p>}
           <button className="button button-dark" type="submit" disabled={isSubmitting}>
