@@ -107,6 +107,7 @@ function App() {
     address: "",
     city: "",
   });
+  const [orderValidationErrors, setOrderValidationErrors] = useState({});
   const [detailQuantity, setDetailQuantity] = useState(1);
   const [orderStatus, setOrderStatus] = useState("");
   const [newsletterStatus, setNewsletterStatus] = useState("");
@@ -255,6 +256,13 @@ function App() {
     setDetailQuantity(1);
   }
 
+  function navigateToHomeSection(sectionId) {
+    if (window.location.pathname !== "/") navigate("/");
+    window.setTimeout(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
+    }, 0);
+  }
+
   const visibleProducts = useMemo(
     () =>
       category === "All"
@@ -324,6 +332,20 @@ function App() {
     event.preventDefault();
     if (!items.length) return;
 
+    const validationErrors = {};
+    if (!customer.name?.trim()) validationErrors.name = "Please enter your full name.";
+    if (!customer.phone?.trim()) validationErrors.phone = "Please enter your phone number.";
+    if (!customer.address?.trim()) validationErrors.address = "Please enter your delivery address.";
+    if (!customer.city?.trim()) validationErrors.city = "Please enter your city.";
+    const emailInput = event.currentTarget.querySelector('input[type="email"]');
+    if (emailInput && !emailInput.validity.valid) {
+      validationErrors.email = "Please enter a valid email address.";
+    }
+    setOrderValidationErrors(validationErrors);
+    if (Object.keys(validationErrors).length > 0) {
+      return;
+    }
+
     setIsSubmitting(true);
     setOrderStatus("");
     try {
@@ -357,6 +379,7 @@ function App() {
         ),
       });
       setCustomer({ name: "", phone: "", email: "", address: "", city: "" });
+      setOrderValidationErrors({});
       updateCouponInput("");
       setGuestReceipt({ trackingCode });
       setCheckoutOpen(false);
@@ -454,6 +477,8 @@ function App() {
             setQuantity={setDetailQuantity}
             customer={customer}
             setCustomer={setCustomer}
+            orderValidationErrors={orderValidationErrors}
+            setOrderValidationErrors={setOrderValidationErrors}
             couponInput={couponInput}
             discountCode={discountCode}
             couponFeedback={couponFeedback}
@@ -658,6 +683,14 @@ function App() {
               variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.1 } } }}
               id="concerns"
             >
+              <svg className="home-skincare-vector home-skincare-cleanser" viewBox="0 0 42 60" fill="none" aria-hidden="true">
+                <path d="M15 12h13v6l4 4v31H11V22l4-4v-6Z" />
+                <path d="M18 12V8h8v4M19 8V5h13v3h-5M13 29h17M18 38h8" />
+              </svg>
+              <svg className="home-skincare-vector home-skincare-suncream" viewBox="0 0 52 52" fill="none" aria-hidden="true">
+                <circle cx="26" cy="26" r="9" />
+                <path d="M26 3v7m0 32v7M3 26h7m32 0h7M9.7 9.7l5 5m22.6 22.6 5 5m0-32.6-5 5M14.7 37.3l-5 5" />
+              </svg>
               <motion.div className="concern-heading" variants={reveal}>
                 <div className="eyebrow"><span className="eyebrow-line" /> START WITH WHAT YOUR SKIN NEEDS</div>
                 <h2>Your skin has a story.<br /><em>Find your starting point.</em></h2>
@@ -692,6 +725,22 @@ function App() {
               transition={{ duration: 0.65, ease: [0.2, 0.65, 0.3, 0.9] }}
               id="ingredients"
             >
+              <svg className="home-skincare-vector home-skincare-serum" viewBox="0 0 42 62" fill="none" aria-hidden="true">
+                <path d="M17 7h8v8l4 4v34H13V19l4-4V7Z" />
+                <path d="M17 7V3h8v4M21 3V1h9v3h-5M14 25h16M17 33h10" />
+              </svg>
+              <svg className="home-skincare-vector home-skincare-leaf" viewBox="0 0 58 54" fill="none" aria-hidden="true">
+                <path d="M8 45C9 22 22 8 50 7c-1 24-14 37-42 38Z" />
+                <path d="M8 45c10-12 21-21 38-34M20 33l-1-12m12 1 1-10M28 27l12 1" />
+              </svg>
+              <svg className="home-skincare-vector home-skincare-cream" viewBox="0 0 54 44" fill="none" aria-hidden="true">
+                <path d="M10 15h34v22H10zM7 10h40v7H7zM17 5h20v5H17z" />
+                <path d="M19 26h16" />
+              </svg>
+              <svg className="home-skincare-vector home-skincare-roller" viewBox="0 0 54 60" fill="none" aria-hidden="true">
+                <path d="m18 13 14 14m-17-20 9-5 9 9-5 9-13-13Z" />
+                <path d="m30 29 8 8m-19-4 11 11m-15-7 11 11m-8-16 13 13" />
+              </svg>
               <div className="ingredient-photo"><img src="https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?auto=format&fit=crop&w=1200&q=85" alt="Skincare serum and botanical-inspired ingredients" loading="lazy" /></div>
               <div className="ingredient-copy">
                 <div className="eyebrow"><span className="eyebrow-line" /> A CLOSER LOOK AT THE GOOD STUFF</div>
@@ -814,10 +863,10 @@ function App() {
             </div>
             <div className="footer-column">
               <h3>THE GOOD STUFF</h3>
-              <a href="#shop">Shop all</a>
-              <a href="#shop">Skincare</a>
-              <a href="#shop">Body care</a>
-              <a href="#ritual">Build your ritual</a>
+              <a href="/#shop" onClick={(event) => { event.preventDefault(); navigateToHomeSection("shop"); }}>Shop all</a>
+              <a href="/#shop" onClick={(event) => { event.preventDefault(); navigateToHomeSection("shop"); }}>Skincare</a>
+              <a href="/#shop" onClick={(event) => { event.preventDefault(); navigateToHomeSection("shop"); }}>Body care</a>
+              <a href="/#ritual" onClick={(event) => { event.preventDefault(); navigateToHomeSection("ritual"); }}>Build your ritual</a>
             </div>
             <div className="footer-column">
               <h3>HERE FOR YOU</h3>
@@ -834,16 +883,42 @@ function App() {
               </div>
               <span>TAKE WHAT YOU NEED</span>
               <p>A moment. A deep breath.<br />A little kindness to yourself.</p>
-              <span className="footer-flower">✳</span>
             </div>
           </div>
+          <svg className="footer-illustration-bottle" viewBox="0 0 32 40" fill="none" aria-hidden="true">
+            <path d="M12 4h8v5l3 3v21H9V12l3-3V4Z" />
+            <path d="M12 9h8M9 16h14M14 4V2h4v2" />
+          </svg>
+          <svg className="footer-illustration-jar" viewBox="0 0 32 40" fill="none" aria-hidden="true">
+            <path d="M8 13h16v19H8zM6 13h20v6H6zM11 9h10v4" />
+            <path d="M11 23h10" />
+          </svg>
+          <svg className="footer-illustration-tube" viewBox="0 0 32 40" fill="none" aria-hidden="true">
+            <path d="M9 5h14l-2 26H11L9 5Z" />
+            <path d="M10 10h12M12 31h8v5h-8z" />
+          </svg>
+          <svg className="footer-illustration-woman" viewBox="0 0 48 64" fill="none" aria-hidden="true">
+            <path d="M24 7c-8 0-13 6-13 15v7c0 10 6 17 13 17s13-7 13-17v-7C37 13 32 7 24 7Z" />
+            <path d="M11 25c-1-11 5-19 14-19 8 0 14 7 12 18-5-1-10-5-13-10-3 5-7 9-13 11Z" />
+            <path d="M10 61c1-9 6-15 14-15s13 6 14 15" />
+            <path d="M20 29h.01M28 29h.01M21 36c2 2 4 2 6 0" />
+          </svg>
+          <svg className="footer-illustration-lotion" viewBox="0 0 40 56" fill="none" aria-hidden="true">
+            <path d="M14 9h12v6l4 4v31H10V19l4-4V9Z" />
+            <path d="M17 9V5h6v4M20 5V2h11v3h-5" />
+            <path d="M14 25h12M16 33h8" />
+          </svg>
+          <svg className="footer-illustration-soap" viewBox="0 0 48 36" fill="none" aria-hidden="true">
+            <path d="M10 9c2-3 6-5 10-5h13c6 0 10 4 10 10v8c0 5-4 9-10 9H14c-5 0-8-3-8-8v-6c0-3 1-6 4-8Z" />
+            <path d="M15 13c4-3 10-4 16-3M13 21c5-2 12-2 20-1" />
+          </svg>
           <div className="footer-bottom">
-            <span>© {new Date().getFullYear()} ZOSMY. MADE WITH A LITTLE MORE CARE.</span>
+            <span>© {new Date().getFullYear()} ZOSMY</span>
             <div>
               <a href="/privacy" onClick={(event) => { event.preventDefault(); navigate("/privacy"); }}>PRIVACY</a>
               <a href="/terms" onClick={(event) => { event.preventDefault(); navigate("/terms"); }}>TERMS</a>
-              <span>MADE FOR YOUR SKIN, NOT THE ALGORITHM.</span>
             </div>
+            <span>MADE FOR YOUR SKIN, NOT THE ALGORITHM.</span>
           </div>
         </footer>
       )}
@@ -971,8 +1046,8 @@ function App() {
                   <button className="text-link" onClick={() => { setCheckoutOpen(false); setCartOpen(false); }}>BACK TO THE GOOD STUFF <ArrowRight size={15} /></button>
                 </motion.div>
               ) : (
-                <form className="checkout-form" onSubmit={submitOrder}>
-                  <CustomerFields customer={customer} setCustomer={setCustomer} />
+                <form className="checkout-form" noValidate onSubmit={submitOrder}>
+                  <CustomerFields customer={customer} setCustomer={setCustomer} errors={orderValidationErrors} setErrors={setOrderValidationErrors} idPrefix="checkout" />
                   <PromoCodeField
                     id="checkout-discount-code"
                     value={couponInput}
@@ -1419,6 +1494,8 @@ function ProductDetail({
   setQuantity,
   customer,
   setCustomer,
+  orderValidationErrors,
+  setOrderValidationErrors,
   couponInput,
   discountCode,
   couponFeedback,
@@ -1469,18 +1546,10 @@ function ProductDetail({
               <strong className="product-detail-price">{formatDirhams(product.price)}</strong>
               <span>Pay on delivery</span>
             </div>
-            <form className="product-order-form" onSubmit={onSubmit}>
-              <div className="detail-quantity">
-                <span>QUANTITY</span>
-                <div className="quantity-control">
-                  <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Remove one"><Minus size={13} /></button>
-                  <span>{quantity}</span>
-                  <button type="button" onClick={() => setQuantity((value) => Math.min(25, value + 1))} aria-label="Add one" disabled={quantity >= 25}><Plus size={13} /></button>
-                </div>
-              </div>
+            <form className="product-order-form" noValidate onSubmit={onSubmit}>
               <div className="product-buy-fields">
                 <span className="product-fields-title">WHERE SHOULD WE SEND IT?</span>
-                <CustomerFields customer={customer} setCustomer={setCustomer} />
+                <CustomerFields customer={customer} setCustomer={setCustomer} errors={orderValidationErrors} setErrors={setOrderValidationErrors} idPrefix="product-order" />
               </div>
               <PromoCodeField
                 id="product-discount-code"
@@ -1490,6 +1559,14 @@ function ProductDetail({
                 onChange={onCouponInputChange}
                 onApply={onApplyCoupon}
               />
+              <div className="detail-quantity">
+                <span>QUANTITY</span>
+                <div className="quantity-control">
+                  <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} aria-label="Remove one"><Minus size={13} /></button>
+                  <span>{quantity}</span>
+                  <button type="button" onClick={() => setQuantity((value) => Math.min(25, value + 1))} aria-label="Add one" disabled={quantity >= 25}><Plus size={13} /></button>
+                </div>
+              </div>
               <div className="checkout-total">
                 <span>{discountCode ? "Your total after 10% off" : "Your feel-good total"}</span>
                 <strong><NumberFlow value={total} locales="fr-MA" format={{ maximumFractionDigits: 2 }} /> DH</strong>
@@ -1549,19 +1626,139 @@ function OrderButtonIcon({ isSubmitting, isComplete = false }) {
   return <ArrowRight size={15} aria-hidden="true" />;
 }
 
-function CustomerFields({ customer, setCustomer }) {
-  function update(field, value) {
+function CustomerFields({ customer, setCustomer, errors, setErrors, idPrefix }) {
+  function update(field, value, isValid) {
     setCustomer((current) => ({ ...current, [field]: value }));
+    if (isValid && errors[field]) {
+      setErrors((current) => {
+        const next = { ...current };
+        delete next[field];
+        return next;
+      });
+    }
   }
+
+  const fieldAnimation = (value, error) => error
+    ? { backgroundColor: "#f8e9eb", borderColor: "#ad5863" }
+    : value?.trim()
+      ? { backgroundColor: "#fbfaf7", borderColor: "#dccacd" }
+      : { backgroundColor: "#f4e9e9", borderColor: "#bd95a2" };
+  const fieldFocusAnimation = {
+    borderColor: "transparent",
+    boxShadow: "0 0 0 3px rgba(163, 109, 127, 0.2)",
+  };
+  const fieldTransition = { duration: 0.25, ease: "easeOut" };
 
   return (
     <div className="customer-fields">
-      <label>FULL NAME<input value={customer.name} onChange={(event) => update("name", event.target.value)} autoComplete="name" maxLength={100} required /></label>
-      <label>PHONE NUMBER<input type="tel" value={customer.phone} onChange={(event) => update("phone", event.target.value)} autoComplete="tel" maxLength={30} required /></label>
-      <label>EMAIL ADDRESS (OPTIONAL)<input type="email" value={customer.email} onChange={(event) => update("email", event.target.value)} autoComplete="email" maxLength={254} /></label>
-      <label>DELIVERY ADDRESS<input value={customer.address} onChange={(event) => update("address", event.target.value)} autoComplete="street-address" maxLength={200} required /></label>
-      <label>CITY<input value={customer.city} onChange={(event) => update("city", event.target.value)} autoComplete="address-level2" maxLength={100} required /></label>
+      <label>
+        FULL NAME
+        <motion.input
+          value={customer.name}
+          onChange={(event) => update("name", event.target.value, Boolean(event.target.value.trim()))}
+          autoComplete="name"
+          maxLength={100}
+          required
+          aria-invalid={Boolean(errors.name)}
+          aria-describedby={errors.name ? `${idPrefix}-name-error` : undefined}
+          initial={false}
+          animate={fieldAnimation(customer.name, errors.name)}
+          whileFocus={fieldFocusAnimation}
+          transition={fieldTransition}
+        />
+        <CustomerFieldError id={`${idPrefix}-name-error`} message={errors.name} />
+      </label>
+      <label>
+        PHONE NUMBER
+        <motion.input
+          type="tel"
+          value={customer.phone}
+          onChange={(event) => update("phone", event.target.value, Boolean(event.target.value.trim()))}
+          autoComplete="tel"
+          maxLength={30}
+          required
+          aria-invalid={Boolean(errors.phone)}
+          aria-describedby={errors.phone ? `${idPrefix}-phone-error` : undefined}
+          initial={false}
+          animate={fieldAnimation(customer.phone, errors.phone)}
+          whileFocus={fieldFocusAnimation}
+          transition={fieldTransition}
+        />
+        <CustomerFieldError id={`${idPrefix}-phone-error`} message={errors.phone} />
+      </label>
+      <label>
+        EMAIL ADDRESS (OPTIONAL)
+        <motion.input
+          type="email"
+          value={customer.email}
+          onChange={(event) => update("email", event.target.value, event.target.validity.valid)}
+          autoComplete="email"
+          maxLength={254}
+          aria-invalid={Boolean(errors.email)}
+          aria-describedby={errors.email ? `${idPrefix}-email-error` : undefined}
+          initial={false}
+          animate={fieldAnimation(customer.email, errors.email)}
+          whileFocus={fieldFocusAnimation}
+          transition={fieldTransition}
+        />
+        <CustomerFieldError id={`${idPrefix}-email-error`} message={errors.email} />
+      </label>
+      <label>
+        DELIVERY ADDRESS
+        <motion.input
+          value={customer.address}
+          onChange={(event) => update("address", event.target.value, Boolean(event.target.value.trim()))}
+          autoComplete="street-address"
+          maxLength={200}
+          required
+          aria-invalid={Boolean(errors.address)}
+          aria-describedby={errors.address ? `${idPrefix}-address-error` : undefined}
+          initial={false}
+          animate={fieldAnimation(customer.address, errors.address)}
+          whileFocus={fieldFocusAnimation}
+          transition={fieldTransition}
+        />
+        <CustomerFieldError id={`${idPrefix}-address-error`} message={errors.address} />
+      </label>
+      <label>
+        CITY
+        <motion.input
+          value={customer.city}
+          onChange={(event) => update("city", event.target.value, Boolean(event.target.value.trim()))}
+          autoComplete="address-level2"
+          maxLength={100}
+          required
+          aria-invalid={Boolean(errors.city)}
+          aria-describedby={errors.city ? `${idPrefix}-city-error` : undefined}
+          initial={false}
+          animate={fieldAnimation(customer.city, errors.city)}
+          whileFocus={fieldFocusAnimation}
+          transition={fieldTransition}
+        />
+        <CustomerFieldError id={`${idPrefix}-city-error`} message={errors.city} />
+      </label>
     </div>
+  );
+}
+
+function CustomerFieldError({ id, message }) {
+  return (
+    <AnimatePresence initial={false}>
+      {message && (
+        <motion.span
+          className="customer-field-error"
+          id={id}
+          role="alert"
+          initial={{ opacity: 0, height: 0, y: -4 }}
+          animate={{ opacity: 1, height: "auto", y: 0 }}
+          exit={{ opacity: 0, height: 0, y: -4 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          style={{ overflow: "hidden" }}
+        >
+          {message}
+        </motion.span>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -1570,7 +1767,7 @@ function PromoCodeField({ id, value, feedback, applied, onChange, onApply }) {
     <div className="promo-code-field">
       <label htmlFor={id}>DISCOUNT CODE</label>
       <div className="promo-code-controls">
-        <input
+        <motion.input
           id={id}
           value={value}
           onChange={(event) => onChange(event.target.value)}
@@ -1584,14 +1781,40 @@ function PromoCodeField({ id, value, feedback, applied, onChange, onApply }) {
           autoCapitalize="none"
           autoComplete="off"
           maxLength={40}
+          initial={false}
+          animate={applied
+            ? { backgroundColor: "#f1e7eb", borderColor: "#783956" }
+            : feedback
+              ? { backgroundColor: "#fbefeb", borderColor: "#a25b4e" }
+              : { backgroundColor: "transparent", borderColor: "#dccacd" }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
         />
-        <button type="button" onClick={onApply} disabled={applied}>APPLY</button>
+        <motion.button
+          type="button"
+          onClick={onApply}
+          disabled={applied}
+          initial={false}
+          animate={applied
+            ? { backgroundColor: "#783956", borderColor: "#783956", color: "#fff" }
+            : { backgroundColor: "#f3edea", borderColor: "#dccacd", color: "#642f48" }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
+        >{applied ? "APPLIED" : "APPLY"}</motion.button>
       </div>
-      {feedback && (
-        <span className={applied ? "promo-feedback applied" : "promo-feedback"} role="status">
-          {feedback}
-        </span>
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        {feedback && (
+          <motion.span
+            key={applied ? "applied" : "invalid"}
+            className={applied ? "promo-feedback applied" : "promo-feedback"}
+            role="status"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0, color: applied ? "#723652" : "#a25b4e" }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+          >
+            {feedback}
+          </motion.span>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

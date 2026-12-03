@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Instagram, Mail, MessageCircle, Plus, Minus, Send } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 
 export const ZOSMY_CONTACT = {
   email: "hello@zosmy.com",
@@ -8,7 +9,7 @@ export const ZOSMY_CONTACT = {
   whatsappNumber: "",
 };
 export const ZOSMY_SHIPPING = {
-  freeShippingThreshold: "X",
+  freeShippingThreshold: "300",
   // Replace these editable policy values with your confirmed courier rates and coverage.
   deliveryCost: "Confirm with us before checkout",
   standardDelivery: "Delivery estimate confirmed when your order is placed",
@@ -54,8 +55,22 @@ export function ContentPage({ path, navigate, onTrack }) {
   if (path === "/faq") return <PageShell eyebrow="HERE FOR YOU" title={<>A few helpful <em>answers.</em></>} intro="Everything you need to know before and after your ZOSMY order." onBack={back}>
     <div className="faq-groups">{faqGroups.map(group => <section className="faq-group" key={group.title}><h2>{group.title}</h2>
       {group.items.map(([q,a],i) => { const id=`${group.title}-${i}`; const active=openFaq===id; return <article className={`faq-item ${active?"is-open":""}`} key={id}>
-        <button aria-expanded={active} onClick={()=>setOpenFaq(active?"":id)}><span>{q}</span>{active?<Minus size={17}/>:<Plus size={17}/>}</button>
-        {active && <div className="faq-answer">{q.startsWith("How do I track") ? <>Use your tracking number on the <a href="/account" onClick={e=>{e.preventDefault();onTrack();}}>order tracking page</a>. You can also open Account and enter your tracking number.</> : a}</div>}
+        <button id={`faq-question-${id}`} aria-expanded={active} aria-controls={`faq-answer-${id}`} onClick={()=>setOpenFaq(active?"":id)}><span>{q}</span>{active?<Minus size={17}/>:<Plus size={17}/>}</button>
+        <AnimatePresence initial={false}>
+          {active && <motion.div
+            className="faq-answer"
+            id={`faq-answer-${id}`}
+            role="region"
+            aria-labelledby={`faq-question-${id}`}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.28, ease: "easeInOut" }}
+            style={{ overflow: "hidden" }}
+          >
+            {q.startsWith("How do I track") ? <>Use your tracking number on the <a href="/account" onClick={e=>{e.preventDefault();onTrack();}}>order tracking page</a>. You can also open Account and enter your tracking number.</> : a}
+          </motion.div>}
+        </AnimatePresence>
       </article>})}</section>)}</div>
   </PageShell>;
 

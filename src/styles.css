@@ -634,6 +634,13 @@ img {
   letter-spacing: .12em;
 }
 
+.customer-field-error {
+  color: #a03e55;
+  font-size: 10px;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
 .customer-fields label:nth-child(4) {
   grid-column: 1 / -1;
 }
@@ -643,7 +650,7 @@ img {
   height: 38px;
   padding: 0 9px;
   border: 1px solid #dccacd;
-  outline-color: #ab7889;
+  outline: none;
   background: transparent;
   color: var(--ink);
   font-size: 12px;
@@ -875,9 +882,76 @@ img {
 }
 
 .footer {
+  position: relative;
   padding: 57px 7.3% 21px;
   background: #53283c;
   color: #f1eae6;
+}
+
+.footer-illustration-bottle {
+  bottom: 45%;
+  left: 13%;
+  width: 29px;
+  height: 42px;
+  transform: rotate(-11deg);
+}
+
+.footer-illustration-jar {
+  bottom: 90%;
+  right: 2%;
+  width: 34px;
+  height: 35px;
+  transform: rotate(8deg);
+}
+
+.footer-illustration-tube {
+  bottom: 54px;
+  right: 27%;
+  width: 27px;
+  height: 43px;
+  transform: rotate(-6deg);
+}
+
+.footer-illustration-woman {
+  bottom: 40%;
+  right: 8%;
+  width: 42px;
+  height: 62px;
+  transform: rotate(4deg);
+}
+
+.footer-illustration-lotion {
+  bottom: 22%;
+  left: 60%;
+  width: 36px;
+  height: 50px;
+  transform: rotate(9deg);
+}
+
+.footer-illustration-soap {
+  bottom: 68%;
+  left: 23%;
+  width: 44px;
+  height: 34px;
+  transform: rotate(-12deg);
+}
+
+.footer > .footer-illustration-bottle,
+.footer > .footer-illustration-jar,
+.footer > .footer-illustration-tube,
+.footer > .footer-illustration-woman,
+.footer > .footer-illustration-lotion,
+.footer > .footer-illustration-soap {
+  position: absolute;
+  display: block;
+  overflow: visible;
+  color: #b48393;
+  opacity: .8;
+  pointer-events: none;
+  stroke: currentColor;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .footer-top {
@@ -928,27 +1002,23 @@ img {
   margin: 8px 0;
 }
 
-.footer-flower {
-  position: absolute;
-  bottom: -5px;
-  right: 15px;
-  color: #b48393;
-  font-size: 36px;
-}
-
 .footer-bottom {
   border-top: 1px solid #8d4667;
   padding-top: 17px;
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 20px;
   color: #c4a9ad;
   font-size: 7px;
   letter-spacing: .1em;
+  text-align: center;
 }
 
 .footer-bottom>div {
   display: flex;
+  align-items: center;
   gap: 20px;
 }
 
@@ -1618,6 +1688,7 @@ img {
 
   .footer-bottom {
     flex-direction: column;
+    align-items: center;
     gap: 11px;
     font-size: 6px;
   }
@@ -3945,12 +4016,6 @@ body {
   border-color: #e5d6d9;
   border-radius: 9px;
   background: rgba(255, 255, 255, .75);
-  transition: border-color .2s, box-shadow .2s;
-}
-
-.product-buy-card .customer-fields input:focus {
-  border-color: #a36d7f;
-  box-shadow: 0 0 0 3px rgba(163, 109, 127, .12);
 }
 
 .product-buy-card .checkout-total {
@@ -5034,9 +5099,26 @@ body {
 
 /* Homepage discovery sections: skin concerns, ingredient education and routine finder */
 .concern-section {
+  position: relative;
   padding-top: 100px;
   padding-bottom: 105px;
   background: #f2ebe8;
+}
+
+.home-skincare-cleanser {
+  top: 38px;
+  left: 3%;
+  width: 29px;
+  height: 42px;
+  transform: rotate(-9deg);
+}
+
+.home-skincare-suncream {
+  top: 51%;
+  right: 3%;
+  width: 38px;
+  height: 38px;
+  transform: rotate(12deg);
 }
 
 .concern-heading {
@@ -5138,10 +5220,55 @@ body {
 }
 
 .ingredient-section {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   min-height: 580px;
   background: #e9dee0;
+}
+
+.home-skincare-vector {
+  position: absolute;
+  z-index: 1;
+  color: #96677b;
+  opacity: .65;
+  pointer-events: none;
+  stroke: currentColor;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.home-skincare-serum {
+  top: 39px;
+  left: 44%;
+  width: 34px;
+  height: 52px;
+  transform: rotate(-12deg);
+}
+
+.home-skincare-leaf {
+  right: 3%;
+  bottom: 31px;
+  width: 49px;
+  height: 46px;
+  transform: rotate(9deg);
+}
+
+.home-skincare-cream {
+  top: 17%;
+  left: 4%;
+  width: 40px;
+  height: 33px;
+  transform: rotate(-8deg);
+}
+
+.home-skincare-roller {
+  right: 12%;
+  bottom: 18%;
+  width: 39px;
+  height: 44px;
+  transform: rotate(15deg);
 }
 
 .ingredient-photo {
@@ -5420,6 +5547,49 @@ body {
 
   .ingredient-section {
     grid-template-columns: 1fr;
+  }
+
+  .home-skincare-cleanser {
+    top: 32px;
+    left: 3%;
+    width: 23px;
+    height: 34px;
+  }
+
+  .home-skincare-suncream {
+    top: 43%;
+    right: 3%;
+    width: 29px;
+    height: 29px;
+  }
+
+  .home-skincare-serum {
+    top: 18px;
+    left: auto;
+    right: 8%;
+    width: 25px;
+    height: 39px;
+  }
+
+  .home-skincare-leaf {
+    right: 5%;
+    bottom: 19px;
+    width: 36px;
+    height: 34px;
+  }
+
+  .home-skincare-cream {
+    top: 16%;
+    left: 3%;
+    width: 31px;
+    height: 25px;
+  }
+
+  .home-skincare-roller {
+    right: 5%;
+    bottom: 15%;
+    width: 29px;
+    height: 33px;
   }
 
   .ingredient-photo {
